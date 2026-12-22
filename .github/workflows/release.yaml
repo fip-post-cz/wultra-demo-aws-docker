@@ -44,6 +44,8 @@ jobs:
       - name: Build and push
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          docker build --tag "${image}:${GITHUB_REF_NAME}" --tag "${image}:latest" .
+          # Without provenance the image is a single manifest. The registry denied the additional one
+          # when it was pushed while the package was just being created.
+          docker build --provenance=false --tag "${image}:${GITHUB_REF_NAME}" --tag "${image}:latest" .
           docker push "${image}:${GITHUB_REF_NAME}"
           docker push "${image}:latest"
