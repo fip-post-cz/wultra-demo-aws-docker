@@ -1,0 +1,130 @@
+services:
+  db:
+    image: postgres:19
+    environment:
+      POSTGRES_DB: powerauth
+      POSTGRES_USER: ${POWERAUTH_TEST_SERVER_DATASOURCE_USERNAME:-powerauth}
+      POSTGRES_PASSWORD: ${POWERAUTH_TEST_SERVER_DATASOURCE_PASSWORD:?set it in .env}
+    volumes:
+      - db:/var/lib/postgresql
+    healthcheck:
+      # Over TCP, the temporary server used for initialization listens on a socket only
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  # The init services create or update the database schema and exit.
+  # They share one database, so they run one after another.
+  init:
+    depends_on:
+      db:
+        condition: service_healthy
+    image: powerauth/powerauth-test-server-init:2.2.0
+    environment:
+      POWERAUTH_TEST_SERVER_DATASOURCE_URL: ${POWERAUTH_TEST_SERVER_DATASOURCE_URL:-jdbc:postgresql://db:5432/powerauth}
+      POWERAUTH_TEST_SERVER_DATASOURCE_USERNAME: ${POWERAUTH_TEST_SERVER_DATASOURCE_USERNAME:-powerauth}
+      POWERAUTH_TEST_SERVER_DATASOURCE_PASSWORD: ${POWERAUTH_TEST_SERVER_DATASOURCE_PASSWORD:?set it in .env}
+    restart: "no"
+
+  server-init:
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    image: powerauth/server-init:2.2.1_1
+    environment:
+      POWERAUTH_SERVER_DATASOURCE_URL: ${POWERAUTH_TEST_SERVER_DATASOURCE_URL:-jdbc:postgresql://db:5432/powerauth}
+      POWERAUTH_SERVER_DATASOURCE_USERNAME: ${POWERAUTH_TEST_SERVER_DATASOURCE_USERNAME:-powerauth}
+      POWERAUTH_SERVER_DATASOURCE_PASSWORD: ${POWERAUTH_TEST_SERVER_DATASOURCE_PASSWORD:?set it in .env}
+    restart: "no"
+
+  enrollment-server-init:
+    depends_on:
+      server-init:
+        condition: service_completed_successfully
+    image: powerauth/enrollment-server-init:2.2.9_1
+    environment:
+      ENROLLMENT_SERVER_DATASOURCE_URL: ${POWERAUTH_TEST_SERVER_DATASOURCE_URL:-jdbc:postgresql://db:5432/powerauth}
+      ENROLLMENT_SERVER_DATASOURCE_USERNAME: ${POWERAUTH_TEST_SERVER_DATASOURCE_USERNAME:-powerauth}
+      ENROLLMENT_SERVER_DATASOURCE_PASSWORD: ${POWERAUTH_TEST_SERVER_DATASOURCE_PASSWORD:?set it in .env}
+    restart: "no"
+
+  # PowerAuth server, the backend. Reachable only from the other containers, its API has no authentication.
+  server:
+    depends_on:
+      server-init:
+        condition: service_completed_successfully
+    image: powerauth/server:2.2.1_1
+    # The image uses SIGQUIT, which does not stop Java
+    stop_signal: SIGTERM
+    environment:
+      POWERAUTH_SERVER_DATASOURCE_URL: ${POWERAUTH_TEST_SERVER_DATASOURCE_URL:-jdbc:postgresql://db:5432/powerauth}
+      POWERAUTH_SERVER_DATASOURCE_USERNAME: ${POWERAUTH_TEST_SERVER_DATASOURCE_USERNAME:-powerauth}
+      POWERAUTH_SERVER_DATASOURCE_PASSWORD: ${POWERAUTH_TEST_SERVER_DATASOURCE_PASSWORD:?set it in .env}
+      POWERAUTH_SERVER_DB_MASTER_ENCRYPTION_KEY_AEAD_KMAC: ${POWERAUTH_SERVER_DB_MASTER_ENCRYPTION_KEY_AEAD_KMAC:?set it in .env}
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--output", "/dev/null", "http://localhost:8080/powerauth-java-server/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 120s
+      start_interval: 2s
+    restart: unless-stopped
+
+  # Public API for the mobile SDK, which the test server emulates
+  enrollment-server:
+    depends_on:
+      enrollment-server-init:
+        condition: service_completed_successfully
+      server:
+        condition: service_healthy
+    image: powerauth/enrollment-server:2.2.9_1
+    # The image uses SIGQUIT, which does not stop Java
+    stop_signal: SIGTERM
+    environment:
+      ENROLLMENT_SERVER_DATASOURCE_URL: ${POWERAUTH_TEST_SERVER_DATASOURCE_URL:-jdbc:postgresql://db:5432/powerauth}
+      ENROLLMENT_SERVER_DATASOURCE_USERNAME: ${POWERAUTH_TEST_SERVER_DATASOURCE_USERNAME:-powerauth}
+      ENROLLMENT_SERVER_DATASOURCE_PASSWORD: ${POWERAUTH_TEST_SERVER_DATASOURCE_PASSWORD:?set it in .env}
+      ENROLLMENT_SERVER_POWERAUTH_SERVICE_URL: http://server:8080/powerauth-java-server/rest
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--output", "/dev/null", "http://localhost:8080/enrollment-server/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 120s
+      start_interval: 2s
+    restart: unless-stopped
+
+  # PowerAuth test server
+  app:
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      enrollment-server:
+        condition: service_healthy
+    image: powerauth/powerauth-test-server:2.2.0
+    # The image uses SIGQUIT, which does not stop Java
+    stop_signal: SIGTERM
+    environment:
+      POWERAUTH_TEST_SERVER_DATASOURCE_URL: ${POWERAUTH_TEST_SERVER_DATASOURCE_URL:-jdbc:postgresql://db:5432/powerauth}
+      POWERAUTH_TEST_SERVER_DATASOURCE_USERNAME: ${POWERAUTH_TEST_SERVER_DATASOURCE_USERNAME:-powerauth}
+      POWERAUTH_TEST_SERVER_DATASOURCE_PASSWORD: ${POWERAUTH_TEST_SERVER_DATASOURCE_PASSWORD:?set it in .env}
+      POWERAUTH_TEST_SERVER_ENROLLMENT_SERVER_URL: ${POWERAUTH_TEST_SERVER_ENROLLMENT_SERVER_URL:-http://enrollment-server:8080/enrollment-server}
+      # Migrations are done by the init service
+      LQ_ENABLED: ${LQ_ENABLED:-false}
+      JAVA_OPTS: ${JAVA_OPTS:-}
+    ports:
+      # Available from outside. The API has no authentication, use it for a demo only.
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--output", "/dev/null", "http://localhost:8080/powerauth-test-server/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 120s
+      start_interval: 2s
+    restart: unless-stopped
+
+volumes:
+  db:

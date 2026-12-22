@@ -1,0 +1,9 @@
+# For development, builds the image from the local files instead of downloading it:
+# docker compose -f docker-compose.yaml -f docker-compose.build.yaml run --rm wultra-demo wultra_apply.sh
+services:
+  wultra-demo:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: wultra-demo-aws-docker:latest
+    pull_policy: build

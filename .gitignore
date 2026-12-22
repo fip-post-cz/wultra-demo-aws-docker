@@ -1,0 +1,5 @@
+/data/
+.env
+.terraform/
+terraform.state*
+*.tfstate*

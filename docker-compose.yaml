@@ -1,0 +1,8 @@
+services:
+  wultra-demo:
+    image: ghcr.io/fip-post-cz/wultra-demo-aws-docker:v1.0.0
+    env_file:
+      - .env
+    volumes:
+      - ./data:/data/data
+      - ./project/variables.tfvars:/data/project/variables.tfvars:ro
