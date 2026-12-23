@@ -2,7 +2,7 @@
 
 # Installs Docker and starts the PowerAuth stack. Cloud-init runs it as root from the unpacked release.
 
-set -euxo pipefail
+set -euo pipefail
 
 BASE_PATH=$(readlink --canonicalize "${BASH_SOURCE[0]}")
 BASE_DIRECTORY="${BASE_PATH%/*}"
@@ -71,8 +71,6 @@ cd "$BASE_DIRECTORY"
 
 # The secrets are generated only once, the data in the DB depends on them
 if [ ! -e .env ]; then
-  # Keep the secrets out of the log
-  { set +x; } 2> /dev/null
   PASSWORD=$(head -c 24 /dev/urandom | base64 | tr '+/' '-_')
   ENCRYPTION_KEY=$(head -c 32 /dev/urandom | base64)
   (
@@ -82,7 +80,6 @@ if [ ! -e .env ]; then
         .env.template > .env.new
   )
   mv .env.new .env
-  set -x
 fi
 
 docker compose pull --quiet

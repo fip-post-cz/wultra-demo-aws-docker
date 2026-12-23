@@ -1,6 +1,6 @@
 #!/bin/bash
 
-set -euxo pipefail
+set -euo pipefail
 IFS=$'\n\t'
 
 BASE_PATH=$(readlink --canonicalize "${BASH_SOURCE[0]}")
@@ -46,33 +46,33 @@ SSH_OPTIONS=(
   -o UserKnownHostsFile=/dev/null
 )
 
-# Wait until the instance is ready: SSH connects, cloud-init is done and "docker info" succeeds
-function WaitForDockerReady()
+# Wait until SSH connects and cloud-init is done, which includes the start of the PowerAuth stack
+function WaitForCloudInitFinished()
 {
   local INSTANCE_IP="$1"
-  local READY_TIMEOUT=300
-  local READY_INTERVAL=5
+  local WAIT_TIMEOUT=300
+  local WAIT_INTERVAL=5
   local START ATTEMPT_START REMAINING EXIT_CODE OUTPUT ELAPSED PAUSE LEFT
 
   local CHECK='
     STATUS=$(cloud-init status 2>&1 | head -1)
-    if [ "$STATUS" != "status: done" ]; then
-      echo "$STATUS"
-      [ "$STATUS" = "status: error" ] && exit 11
-      exit 10
-    fi
-    sudo docker info
+    echo "$STATUS"
+    case "$STATUS" in
+      "status: done") exit 0 ;;
+      "status: error") exit 11 ;;
+      *) exit 10 ;;
+    esac
   '
 
-  echo "Waiting for ${INSTANCE_IP}, at most ${READY_TIMEOUT} seconds"
+  echo "Waiting for ${INSTANCE_IP}, at most ${WAIT_TIMEOUT} seconds"
 
   START=$SECONDS
   while true; do
     ATTEMPT_START=$SECONDS
-    REMAINING=$((READY_TIMEOUT - (ATTEMPT_START - START)))
+    REMAINING=$((WAIT_TIMEOUT - (ATTEMPT_START - START)))
 
     if [ "$REMAINING" -le 0 ]; then
-      echo "Instance ${INSTANCE_IP} is not ready after ${READY_TIMEOUT} seconds, see /var/log/cloud-init-output.log on the instance"
+      echo "Cloud-init on ${INSTANCE_IP} did not finish in ${WAIT_TIMEOUT} seconds, see /var/log/cloud-init-output.log on the instance"
       return 1
     fi
 
@@ -82,22 +82,20 @@ function WaitForDockerReady()
     ELAPSED=$((SECONDS - START))
     case "$EXIT_CODE" in
       0)
-        echo "$OUTPUT"
-        echo "[${ELAPSED}s] Ready: SSH connects, cloud-init is done and docker info works"
+        echo "[${ELAPSED}s] Cloud-init finished"
         return 0
         ;;
-      10)  echo "[${ELAPSED}s] Not ready: SSH connects, cloud-init ${OUTPUT##*$'\n'}" ;;
+      10)  echo "[${ELAPSED}s] Not ready: cloud-init ${OUTPUT##*$'\n'}" ;;
       11)
         echo "[${ELAPSED}s] Cloud-init failed, see /var/log/cloud-init-output.log on the instance"
         return 1
         ;;
       124) echo "[${ELAPSED}s] Not ready: the attempt timed out" ;;
-      255) echo "[${ELAPSED}s] Not ready: SSH does not connect: ${OUTPUT##*$'\n'}" ;;
-      *)   echo "[${ELAPSED}s] Not ready: cloud-init is done, docker info fails: ${OUTPUT##*$'\n'}" ;;
+      *)   echo "[${ELAPSED}s] Not ready: SSH does not connect: ${OUTPUT##*$'\n'}" ;;
     esac
 
-    PAUSE=$((ATTEMPT_START + READY_INTERVAL - SECONDS))
-    LEFT=$((START + READY_TIMEOUT - SECONDS))
+    PAUSE=$((ATTEMPT_START + WAIT_INTERVAL - SECONDS))
+    LEFT=$((START + WAIT_TIMEOUT - SECONDS))
     PAUSE=$((PAUSE < LEFT ? PAUSE : LEFT))
     if [ "$PAUSE" -gt 0 ]; then
       sleep "$PAUSE"
@@ -112,12 +110,10 @@ function ShowApplication()
 
   curl --fail --silent --show-error --output /dev/null --max-time 10 --retry 5 --retry-all-errors --retry-delay 3 "$APP_URL"
 
-  local -
-  { set +x; } 2> /dev/null
   echo
-  echo "Úvodní stránka: ${APP_URL}"
-  echo "Swagger, kde jde API zkoušet: ${APP_URL}swagger-ui/index.html"
+  echo "Home page: ${APP_URL}"
+  echo "Swagger, where you can try the API: ${APP_URL}swagger-ui/index.html"
 }
 
-WaitForDockerReady "$EC2_IP"
+WaitForCloudInitFinished "$EC2_IP"
 ShowApplication "$EC2_IP"

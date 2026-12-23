@@ -1,6 +1,6 @@
 #!/bin/bash
 
-set -euxo pipefail
+set -euo pipefail
 IFS=$'\n\t'
 
 BASE_PATH=$(readlink --canonicalize "${BASH_SOURCE:-$0}")

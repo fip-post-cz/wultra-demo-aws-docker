@@ -53,7 +53,7 @@ variable "github_repository" {
 }
 
 variable "release_version" {
-  description = "Git tag of the release to install, e.g. v1.0.0. A change replaces the instance."
+  description = "Git tag of the release to install, e.g. v1.0.1. A change replaces the instance."
   type        = string
   nullable    = false
 }

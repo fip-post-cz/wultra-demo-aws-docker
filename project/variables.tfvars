@@ -7,7 +7,7 @@ cloud_init_path = "./debian/cloud-init.sh"
 
 # Release installed by cloud-init, a change of the version replaces the instance
 github_repository = "fip-post-cz/wultra-demo-aws-docker"
-release_version   = "v1.0.0"
+release_version   = "v1.0.1"
 
 # ssh_public_key is set by wultra_apply.sh
 

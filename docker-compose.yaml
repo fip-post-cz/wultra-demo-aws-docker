@@ -1,6 +1,6 @@
 services:
   wultra-demo:
-    image: ghcr.io/fip-post-cz/wultra-demo-aws-docker:v1.0.0
+    image: ghcr.io/fip-post-cz/wultra-demo-aws-docker:v1.0.1
     env_file:
       - .env
     volumes:

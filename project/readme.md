@@ -21,7 +21,7 @@ Settings are in the variables.tfvars file:
 - ssh_allowed_cidrs - IPv4 ranges allowed to connect over SSH, empty list allows everyone
 - app_allowed_cidrs - the same for the PowerAuth test server on port 8080
 
-wultra_apply.sh then waits up to 300 seconds until SSH connects, `cloud-init status` is done and `docker info` works on the instance.
+wultra_apply.sh then waits up to 300 seconds until SSH connects and `cloud-init status` is done on the instance.
 It exits with an error when the instance is not ready in time.
 
 Then it checks the test server from outside and prints its addresses.
@@ -35,8 +35,8 @@ The content of the release directory is installed on the instance from a GitHub 
 3. Cloud-init (debian/cloud-init.sh) downloads powerauth.tgz to /opt/powerauth and runs install.sh, which installs Docker and starts the stack.
 
 ```
-git tag v1.0.0
-git push origin v1.0.0
+git tag v1.0.1
+git push origin v1.0.1
 ```
 
 The repository must be public, cloud-init downloads the release without a login.

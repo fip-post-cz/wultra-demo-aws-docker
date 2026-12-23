@@ -2,7 +2,7 @@
 
 # Terraform template, only ${release_url} is replaced. Everything else is in the release, see release/install.sh.
 
-set -euxo pipefail
+set -euo pipefail
 
 export DEBIAN_FRONTEND="noninteractive"
 
